@@ -10,6 +10,7 @@ readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
+keywords = ["computer-use", "ai-agent", "desktop-automation", "windows", "local-llm", "vision-language-model", "gui-grounding", "qwen3-vl", "ollama", "voice-assistant", "mcp"]
 authors = [{ name = "OpenSkydive and Freefall contributors" }]
 classifiers = [
   "Operating System :: Microsoft :: Windows",

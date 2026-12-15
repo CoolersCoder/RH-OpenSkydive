@@ -1,155 +1,164 @@
-# OpenSkydive
+<h1 align="center">OpenSkydive</h1>
 
-本地优先、可切换付费 API 的 **Windows 实时电脑操作智能体**：持续看屏、边听边做、逐行流式执行。由 macOS 版 Freefall 移植而来（大脑、命令语言、安全闸门、计时、服务端、MCP 全部复用），把采集、输入、无障碍、热键、权限检查换成了 Windows 原生实现。
+<p align="center">
+  <b>Open-source, local-first AI computer-use agent for Windows.</b><br>
+  It watches your screen, listens to your voice, and drives the mouse and keyboard in real time,<br>
+  with local vision models (Ollama, llama.cpp, vLLM) or paid APIs (Claude, Gemini, OpenAI, Qwen).
+</p>
 
-> 状态：PoC / v0.2.0。默认是 **dry-run**（只打印要做的动作，不注入任何输入）。`--live` 才会真的移动鼠标、敲键盘。
+<p align="center">
+  <b>🇺🇸 English</b> · <a href="README.zh.md">🇨🇳 简体中文</a>
+</p>
 
-## 平台支持
+<p align="center">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square"></a>
+  <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?style=flat-square">
+  <img alt="Local first" src="https://img.shields.io/badge/AI-local--first-success?style=flat-square">
+  <img alt="Tests: 261 passing" src="https://img.shields.io/badge/tests-261%20passing-brightgreen?style=flat-square">
+  <a href="https://github.com/CoolersCoder/RH-OpenSkydive/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/CoolersCoder/RH-OpenSkydive?style=flat-square"></a>
+</p>
 
-| 平台 | 能做什么 |
-|---|---|
-| Windows 10/11 | 全部功能：采集、UIA 控件、SendInput 真操作、钩子急停、本地语音 |
-| macOS / Linux | 测试套件、dry-run（mss 截屏）、`serve`/`mcp`、各家模型接口。`--live` 会被拒绝；macOS 上的真操作请用 Freefall |
+---
 
-```bash
-# macOS / Linux 快速试用
-uv venv .venv -p 3.12 && uv pip install -p .venv/bin/python -e ".[dev]"
-.venv/bin/python -m pytest -p no:cacheprovider -q
-.venv/bin/osky run --provider fake:demo --text hi --no-tap     # macOS 需给终端开"屏幕录制"权限
-```
+OpenSkydive is an open-source **real-time computer use agent** (CUA): a voice-and-screen AI assistant that operates desktop apps the way a person does. It is inspired by real-time computer-use products such as OpenAI's Skydive, and it is built to run **on your own GPU with open models** (Qwen3-VL, UI-TARS, GUI-Owl, Holo), while letting you switch to **Claude computer use, Gemini, OpenAI or the Qwen API** with one flag.
 
-## 架构一览
+It is a Windows port of the macOS agent [Freefall](https://github.com/walidboulanouar/freefall). The brain, command language and safety gate come from Freefall; screen capture, input injection, accessibility and the kill switch are native Windows code.
 
-```
-屏幕 ──DXGI/mss──> ChangeGate(只在画面变化时取帧) ──> FrameRing
-                                                       │
-UI Automation ──> 前台窗口 + 可交互控件列表 ──────────────┤
-                                                       ▼
-麦克风 ─VAD─> 本地 faster-whisper ─partial─> 意图判定 ─> Brain（planner 流式输出命令行，
-                                                       每行到达即解析→安全闸门→执行）
-                                                       │
-           point "目标描述" ──> VLM 指点通道（粗定位 + 放大裁剪精定位）
-                                                       ▼
-                         SafetyGate（硬拒绝规则 → 确认组合键 → 风险打分）
-                                                       ▼
-                         SendInput（绝对坐标，带自有标记；LL 钩子识别用户输入并让位）
-                         Esc 连按两次 = 急停；用户一碰鼠标键盘 = 暂停
-```
+> **Status:** proof of concept, v0.2.0. Runs are **dry-run by default** (it prints every planned click and key and injects nothing). Pass `--live` to let it control the PC.
 
-- **坐标**：进程开启 Per-Monitor DPI 感知，所有坐标都是虚拟桌面物理像素；多屏、负坐标、125% 缩放实测逐像素命中。
-- **模型坐标空间**：Qwen3-VL / Gemini / GUI-Owl / Holo 系列用 0-1000 网格，Qwen2.5-VL / UI-TARS / Claude 用像素，按模型名自动选择（`commands.model_space`）。
-- **控件优先**：每轮把前台窗口的 UIA 控件（`button 'Save' 412 88`）连同截图一起给 planner，命名控件比读像素更准更省。
+## ✨ Features
 
-## 安装
+- **Real-time loop**: change-gated screen capture (DXGI Desktop Duplication or mss). The planner **streams line commands**, and each line runs as soon as it arrives, without waiting for the full reply.
+- **Local-first AI**: defaults to `ollama:qwen3-vl:8b-instruct` on a consumer GPU. Ollama, llama.cpp, LM Studio and vLLM all work through their OpenAI-compatible APIs.
+- **Paid APIs on demand**: Anthropic Claude, Google Gemini (including Gemini computer use), OpenAI, OpenRouter, and Alibaba Qwen (DashScope).
+- **Windows UI Automation context**: every turn, the planner gets the foreground window's named buttons, fields and tabs with their screen positions. Named controls are more reliable than reading pixels.
+- **GUI grounding pointer lane**: the planner can write `point "the Save button"` and a vision model locates the target in two passes, first on the full frame and then on a zoomed crop.
+- **Voice**: microphone → voice activity detection → local **faster-whisper** (large-v3-turbo on CUDA). The agent starts acting on a partial transcript before you finish speaking.
+- **Pixel-exact input**: SendInput with per-monitor DPI awareness. Multi-monitor, negative origins and 125 % scaling are verified pixel by pixel.
+- **Safety gate**: deny rules for destructive shell and PowerShell commands, confirmation for risky shortcuts, a model risk score, **Esc twice to stop everything**, and the agent pauses when you touch the mouse or keyboard.
+- **Measured latency**: six clocks per action (observation, network, inference, line, dispatch, app response) and JSONL run logs you can replay.
+- **Integrations**: a WebSocket brain server for native clients, and an **MCP server** that exposes the agent to Claude Code, Cursor and other MCP hosts.
+
+## 🚀 Quick start (Windows)
 
 ```powershell
+# 1. Install (needs uv: https://docs.astral.sh/uv/)
+git clone https://github.com/CoolersCoder/RH-OpenSkydive
+cd RH-OpenSkydive
 uv venv .venv -p 3.12
 uv pip install -p .venv\Scripts\python.exe -e ".[dev,dxgi,voice]"
-# 本地语音识别（GPU）：
-uv pip install -p .venv\Scripts\python.exe -e ".[local-voice]"
+
+# 2. Get a local vision model (about 6 GB)
+ollama pull qwen3-vl:8b-instruct
+
+# 3. Check the system: DPI, UI Automation, hooks, mic, GPU, local servers, API keys
+.venv\Scripts\osky doctor
+
+# 4. Safe dry run: plans every action, injects nothing
+.venv\Scripts\osky run --text "open Notepad and type hello"
+
+# 5. Real control (asks you to type "live"; press Esc twice to stop)
+.venv\Scripts\osky run --live --text "open Notepad and type hello"
 ```
 
-命令行入口：`osky`（等同 `openskydive`）。
+There is also a demo that needs no model at all: `osky run --provider fake:demo --text hi`.
 
-## 本地模型（默认）
+## 🧠 Models
+
+| Use | Local (free) | Paid API |
+|---|---|---|
+| Planner | `ollama:qwen3-vl:8b-instruct`, `llamacpp:<model>`, `vllm:<model>`, `lmstudio:<model>` | `anthropic:claude-sonnet-5-5`, `gemini:gemini-3.1-flash-lite`, `openai:<model>`, `openrouter:<model>`, `qwen-api:qwen3-vl-plus` |
+| Pointer (grounding) | `vlm:ollama:qwen3-vl:8b-instruct`, GUI-Owl, Holo, UI-TARS via any local server | `vlm:gemini:...`, `vlm:openrouter:...` |
+| Speech-to-text | `whisper:large-v3-turbo` (faster-whisper, CUDA) | `openai:gpt-4o-mini-transcribe` |
+| Safety decider | `local` (offline rules) or `structured:ollama:<model>` | `openai:<model>` |
 
 ```powershell
-ollama pull qwen3-vl:8b-instruct      # planner + 指点通道，约 6 GB，Q4
-.venv\Scripts\osky doctor             # 自检：DPI、提权、UIA、钩子、麦克风、GPU、本地服务、密钥
-.venv\Scripts\osky run --text "打开记事本并输入 hello"            # dry-run
-.venv\Scripts\osky run --live --text "打开记事本并输入 hello"     # 真操作，需要输入 live 确认
+osky run --provider anthropic:claude-sonnet-5-5 --pointer vlm:ollama:qwen3-vl:8b-instruct --text "..."
 ```
 
-- 必须用 **instruct** 版：`qwen3-vl:8b`（Thinking 版）会先长篇思考，实时场景不可用。对 Qwen3/3.5 等混合模型，OpenSkydive 已自动关闭 thinking（Ollama 发 `think:false`，vLLM/llama.cpp 发 `enable_thinking:false`）。
-- 也支持 llama.cpp server（`llamacpp:`，:8080）、LM Studio（`lmstudio:`）、vLLM（`vllm:`），全部走 OpenAI 兼容接口。
-- 16 GB 显卡注意：其它程序（浏览器、其它 AI 应用）占显存时，Ollama 会掉速甚至 runner 崩溃。可关闭占显存的程序，或设 `OLLAMA_CONTEXT_LENGTH=8192` 降低 KV cache。
+API keys are read only from environment variables (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `DASHSCOPE_API_KEY`) and are never written to disk.
 
-## 付费 API（随时切换）
+Coordinate spaces are handled for you. Grid models (Qwen3-VL, Gemini, GUI-Owl, Holo) answer on a 0–1000 grid, and pixel models (Qwen2.5-VL, UI-TARS, Claude) answer in pixels.
 
-密钥只从环境变量读取，永不落盘：`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY`、`OPENROUTER_API_KEY`、`DASHSCOPE_API_KEY`（Qwen API）。
+> Use the **instruct** build of Qwen3-VL. `qwen3-vl:8b` is the Thinking build, which spends its whole budget thinking. For hybrid models, OpenSkydive turns thinking off automatically.
 
-```powershell
-osky run --provider anthropic:claude-sonnet-5-5 --text "..."
-osky run --provider gemini:gemini-3.1-flash-lite --text "..."
-osky run --provider qwen-api:qwen3-vl-plus --text "..."
-osky run --provider openrouter:google/gemini-3.1-flash-lite --text "..."
+## 🏗️ How it works
+
+```
+screen ─DXGI/mss─> ChangeGate ─> FrameRing ─┐
+UI Automation ─> window + controls ─────────┤
+mic ─VAD─> faster-whisper ─partial─> intent ┤
+                                            ▼
+                       Brain: planner streams line commands
+                       (click / type / press / scroll / point / done)
+                                            ▼
+                 SafetyGate: deny rules → confirm combos → risk score
+                                            ▼
+           SendInput (tagged)  ←→  low-level hooks: Esc×2 kill, user input pauses
 ```
 
-安全判定（decider）默认是离线的 `local`；可改为 `openai:gpt-6-luna` 或 `structured:ollama:<model>`。
+## 📊 Measured on an RTX 4080 SUPER (16 GB), two 2560×1440 displays
 
-## 指点通道（pointer lane）
-
-planner 可以写 `point "Save 按钮"`，交给专门的 GUI grounding 模型定位：
-
-```powershell
-osky run --pointer vlm:ollama:qwen3-vl:8b-instruct --text "..."
-osky bench pointer --model ollama:qwen3-vl:8b-instruct --instruction "the Start button"   # 只定位不点击
-```
-
-两遍：整屏粗定位 → 以该点为中心裁剪放大再精定位。RTX 4080 SUPER 实测热启动每遍约 1 s，开始按钮误差约 9 px。
-
-## 语音
-
-```powershell
-osky run --voice                       # 麦克风 → VAD → 本地 whisper large-v3-turbo（CUDA float16，失败回退 CPU int8）
-osky run --voice --stt openai:gpt-4o-mini-transcribe
-```
-
-用户还没说完，partial 转写一旦被判为"是对智能体说的、意图完整"，就开始行动。
-
-## 其它命令
-
-| 命令 | 作用 |
+| What | Result |
 |---|---|
-| `osky doctor [--ping]` | 系统与模型自检，给出白话修复建议 |
-| `osky bench [-n 20] [--capture-backend dxgi]` | 采集 / 编码 / UIA 延迟 |
-| `osky bench pointer` | grounding 模型延迟与落点 |
-| `osky controls` | 打印前台窗口的 UIA 控件（3 秒后读取） |
-| `osky replay runs/` | 回放一次运行的逐行六段计时 |
-| `osky serve` | WebSocket 大脑（`ws://127.0.0.1:8765/v1/session`），给未来的原生客户端用 |
-| `osky mcp` | 把大脑能力暴露为 MCP 工具 |
+| SendInput accuracy | 7/7 test points across both displays (one at 125 %) hit the exact pixel |
+| Screen capture | mss ≈ 90 ms/frame; DXGI ≈ 28 ms for a new frame, and an unchanged screen reuses the last frame |
+| UI Automation control list | 160–500 ms |
+| Local grounding, qwen3-vl 8B instruct | ≈ 1 s per pass when warm; Start button located within 9 px |
+| Live "open Notepad and type hello", local 8B planner | Notepad opened and the text was typed, but the 8B planner repeated the step instead of finishing |
 
-## 安全
+Takeaway: a local 8B model is a good **pointer**, while a stronger planner (paid API or a larger local model) finishes tasks more reliably.
 
-- 默认 dry-run；`--live` 需要交互确认，且拒绝在键鼠钩子不可用时运行。
-- 硬拒绝：`rm -rf`、`format c:`、`rd /s`、`del /f /s`、`Remove-Item -Recurse`、`iwr … | iex`、`powershell -enc …`、`vssadmin delete`、`reg delete`、`Set-ExecutionPolicy Bypass` 等。
-- 需确认：`alt+f4`、`ctrl+w`、`ctrl+q`、`win+l`、`win+x`、`shift+delete`、`ctrl+shift+esc`、粘贴（`ctrl+v`/`shift+insert`/`win+v`）等。
-- 请在**非管理员**终端运行，这样智能体够不到管理员窗口和 UAC 提示（UIPI）。
-- UIA 永不读取密码框的值。
+## 🖥️ Platforms
 
-## 实测（RTX 4080 SUPER 16 GB，两块 2560×1440 屏，其一 125% 缩放）
-
-| 项目 | 结果 |
+| Platform | Supported |
 |---|---|
-| SendInput 落点 | 7 个跨屏测试点全部逐像素命中 |
-| 采集 | mss 约 90 ms/帧；DXGI 新帧约 28 ms，无变化时复用上一帧 |
-| UIA 控件列表 | 160–500 ms |
-| 本地 grounding（qwen3-vl 8B instruct） | 热启动每遍约 1 s，两遍 2.2–2.7 s，开始按钮误差约 9 px |
-| live 任务"打开记事本输入 hello" | 记事本打开、hello 输入成功；但 8B planner 不会判断完成，重复输入直到轮数上限；显存被其他程序占满时每轮首 token 约 10 s |
+| Windows 10 / 11 | Everything: capture, UI Automation, live input, kill switch, local voice |
+| macOS / Linux | Test suite, dry runs (mss capture), `serve` / `mcp`, all model providers. `--live` is refused; on macOS use [Freefall](https://github.com/walidboulanouar/freefall) |
 
-结论：本地 8B 适合当指点（grounding）模型；planner 目前用付费模型更可靠。
+## 🧰 Commands
 
-## 开发
+| Command | What it does |
+|---|---|
+| `osky doctor [--ping]` | System and model check with plain-language fixes |
+| `osky run --text "..." [--voice] [--live]` | Run the agent |
+| `osky bench [-n 20] [--capture-backend dxgi]` | Capture, encode and UI Automation latency |
+| `osky bench pointer --instruction "..."` | Grounding latency and hit point (clicks nothing) |
+| `osky controls` | Print the foreground window's UI Automation controls |
+| `osky replay runs/` | Replay a run with its per-action timing table |
+| `osky serve` | WebSocket brain at `ws://127.0.0.1:8765/v1/session` |
+| `osky mcp` | Expose the agent as MCP tools |
+
+## 🛡️ Safety
+
+- Dry-run is the default. `--live` asks for confirmation and refuses to start if the keyboard and mouse hooks are unavailable.
+- **Always denied**: `rm -rf`, `format c:`, `rd /s`, `del /f /s`, `Remove-Item -Recurse`, `iwr … | iex`, `powershell -enc …`, `vssadmin delete`, `reg delete`, `Set-ExecutionPolicy Bypass`, and more.
+- **Needs confirmation**: `alt+f4`, `ctrl+w`, `ctrl+q`, `win+l`, `win+x`, `shift+delete`, `ctrl+shift+esc`, and pasting.
+- Run it from a **non-administrator** terminal, so that UIPI keeps it away from elevated windows and UAC prompts.
+- UI Automation never reads password fields.
+
+## 🧑‍💻 Development
 
 ```powershell
 .venv\Scripts\python -m pytest -p no:cacheprovider -q
 ```
 
-开发约定、常用命令和坑都写在 [CLAUDE.md](CLAUDE.md)，Claude Code 每次会话会自动读取。
+Project conventions, commands and known pitfalls for AI coding assistants are in [CLAUDE.md](CLAUDE.md). The workflow follows the [Claude Code best practices](https://code.claude.com/docs/en/best-practices): plan first, give the assistant a check it can run, commit in small steps, and `/clear` between unrelated tasks.
 
-### 用 Claude Code 开发（vibe coding 工作流）
+## 🗺️ Roadmap
 
-按 Claude Code 官方最佳实践（https://code.claude.com/docs/en/best-practices）：
+- [ ] Stop repeated actions and feed the previous turn's actions back to the planner
+- [ ] Native Windows overlay client (tray icon, push-to-talk, live action captions)
+- [ ] Benchmarks on OSWorld, WindowsAgentArena and ScreenSpot-Pro
+- [ ] Streaming video input and KV-cache reuse for local omni models
 
-1. **先探索再动手**：较大的改动先进入 plan mode（Shift+Tab），让 Claude 读相关代码、给出方案，确认后再写。
-2. **给它能自己跑的验证**：每个改动都要求跑 `pytest` 并报告通过数；改到输入、采集、UIA 时，再跑 `osky doctor`、`osky bench` 或 dry-run，必要时截图看结果。
-3. **小步提交**：每完成一个可验证的小功能就提交一次，出问题容易回退。
-4. **管理上下文**：不相关的任务之间用 `/clear`；纠正两次还不对，就 `/clear` 后换个更清楚的提示重来。
-5. **把重复纠正写进 CLAUDE.md**：同一件事纠正过两次，就把规则加到 CLAUDE.md（保持在 200 行以内，只写读代码看不出来的东西）。个人设置放 `CLAUDE.local.md`（已 gitignore）。
-6. **必须遵守的规则用机制保证**：例如 `.claude/settings.json` 里的 deny 规则禁止读取 `.env`，比在文档里强调更可靠。
+## ⭐ Star History
 
-已知问题：Windows 回环上 websockets 关闭被拒连接时，客户端偶尔要等 20 秒 keepalive 才感知，导致少数 server 测试偶发变慢或超时；单独重跑可通过。
+[![Star History Chart](https://api.star-history.com/svg?repos=CoolersCoder/RH-OpenSkydive&type=Date)](https://star-history.com/#CoolersCoder/RH-OpenSkydive&Date)
 
-## 许可
+## 📄 License
 
-OpenSkydive 以 [Apache License 2.0](LICENSE) 发布。部分代码来自 [Freefall](https://github.com/walidboulanouar/freefall)，该部分遵循 MIT 协议，原版权声明见 [NOTICE](NOTICE)。
+[Apache License 2.0](LICENSE). Parts of the code come from [Freefall](https://github.com/walidboulanouar/freefall) and stay under its MIT License. See [NOTICE](NOTICE).
+
+<sub>Keywords: computer use agent, AI desktop automation, Windows AI agent, local LLM agent, vision language model, GUI grounding, Qwen3-VL, UI-TARS, Ollama, llama.cpp, voice assistant, MCP server, Claude computer use, Gemini computer use, open-source Operator alternative, RPA.</sub>

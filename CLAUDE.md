@@ -1,6 +1,6 @@
 # OpenSkydive
 
-Local-first, real-time computer-use agent for Windows, ported from the macOS agent Freefall (`../freefall`). See README.md for what it does and how to use it. Reply to the user in Chinese; keep code, identifiers and commit messages in English.
+Local-first, real-time computer-use agent for Windows, ported from the macOS agent Freefall (`../freefall`). See README.md (English) or README.zh.md (Chinese) for what it does and how to use it. Reply to the user in Chinese; keep code, identifiers and commit messages in English.
 
 ## Commands
 
