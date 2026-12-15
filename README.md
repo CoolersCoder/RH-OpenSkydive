@@ -149,3 +149,7 @@ osky run --voice --stt openai:gpt-4o-mini-transcribe
 6. **必须遵守的规则用机制保证**：例如 `.claude/settings.json` 里的 deny 规则禁止读取 `.env`，比在文档里强调更可靠。
 
 已知问题：Windows 回环上 websockets 关闭被拒连接时，客户端偶尔要等 20 秒 keepalive 才感知，导致少数 server 测试偶发变慢或超时；单独重跑可通过。
+
+## 许可
+
+OpenSkydive 以 [Apache License 2.0](LICENSE) 发布。部分代码来自 [Freefall](https://github.com/walidboulanouar/freefall)，该部分遵循 MIT 协议，原版权声明见 [NOTICE](NOTICE)。
